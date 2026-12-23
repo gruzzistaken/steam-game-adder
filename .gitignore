@@ -1,0 +1,6 @@
+settings.json
+*.vdf*
+*.previous
+*.new
+*.lnk
+__pycache__/
