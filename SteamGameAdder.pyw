@@ -24,7 +24,7 @@ from datetime import datetime
 from pathlib import Path
 
 APP = "Steam Game Adder"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 UPDATE_REPO = "gruzzistaken/steam-game-adder"    # GitHub "owner/name"; empty turns updates off
 UPDATE_FILE = "SteamGameAdder.pyw"
 GITHUB_API = "https://api.github.com"
@@ -190,6 +190,102 @@ def add_shortcuts(path, games):
     temp.write_bytes(data)
     os.replace(temp, path)
     return added, backup
+
+
+# ------------------------------------------------------------------ collections
+# Steam keeps library collections in a JSON file and syncs it with the account.
+# Entries are written the way Steam ROM Manager writes its own: Steam merges
+# them ("union-collections") at its next start. Only one entry is ever changed.
+
+COLLECTION_NAME = "Non-Steam"
+COLLECTION_ID = "steam-game-adder-non-steam"
+
+
+def collections_path(config):
+    folder = config / "cloudstorage"
+    files = sorted(f for f in folder.glob("cloud-storage-namespace-*.json")
+                   if re.fullmatch(r"cloud-storage-namespace-\d+\.json", f.name))
+    for file in files:
+        if b'"user-collections.' in file.read_bytes():
+            return file
+    first = folder / "cloud-storage-namespace-1.json"
+    return first if first.exists() else None
+
+
+def collection_value(item):
+    """What a live collection entry holds, or None for anything else."""
+    if not str(item[0]).startswith("user-collections.") or item[1].get("is_deleted"):
+        return None
+    try:
+        value = json.loads(item[1].get("value") or "")
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def add_to_collection(shortcuts_file, exes):
+    """Put these programs' entries in the collection. Steam must be closed.
+
+    A new collection starts with every non-Steam game already in Steam.
+    """
+    config = shortcuts_file.parent
+    path = collections_path(config)
+    if not path:
+        raise RuntimeError("Steam hasn't made its collections file yet.")
+    original = path.read_bytes()
+    items = json.loads(original)
+    if (not isinstance(items, list)
+            or not all(isinstance(i, list) and len(i) == 2 and isinstance(i[1], dict)
+                       for i in items)):
+        raise RuntimeError("Steam's collections file has an unknown format.")
+
+    wanted, every = [], []
+    exes = {norm(exe) for exe in exes}
+    for kind, _, entry in load_shortcuts(shortcuts_file)[1]:
+        appid = field(entry, "appid") if kind == T_MAP else None
+        appid = struct.unpack("<I", appid)[0] if appid and len(appid) == 4 else 0
+        if appid:
+            every.append(appid)
+            if norm((field(entry, "exe") or b"").decode("utf-8", "replace")) in exes:
+                wanted.append(appid)
+
+    key = f"user-collections.{COLLECTION_ID}"
+    own = next((i for i in items if i[0] == key), None)
+    target = own if own and collection_value(own) else None
+    if not target:      # the user may have made one with this name
+        for item in items:
+            value = collection_value(item)
+            if (value and "filterSpec" not in value
+                    and str(value.get("name", "")).strip().lower() == COLLECTION_NAME.lower()):
+                target = item
+                break
+    if target:
+        value = collection_value(target)
+    else:
+        value = {"id": COLLECTION_ID, "name": COLLECTION_NAME, "added": [], "removed": []}
+        wanted = every
+        target = own
+        if not target:
+            target = [key, {}]
+            items.append(target)
+    have = value.get("added") or []
+    new = [appid for appid in wanted if appid not in have]
+    if not new:
+        return 0
+    value["added"] = have + new
+    value["removed"] = [a for a in value.get("removed") or [] if a not in new]
+    stamp = int(time.time())
+    target[1] = {"key": target[0], "timestamp": stamp,
+                 "value": json.dumps(value, separators=(",", ":"), ensure_ascii=False),
+                 "version": str(stamp), "conflictResolutionMethod": "custom",
+                 "strMethodId": "union-collections"}
+
+    when = datetime.now().strftime("%Y%m%d-%H%M%S")
+    (config / f"{path.name}.before-adder-{when}").write_bytes(original)
+    temp = path.with_name(path.name + ".adder-tmp")
+    temp.write_bytes(json.dumps(items, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+    os.replace(temp, path)
+    return len(new)
 
 
 # ----------------------------------------------------------------------- Steam
@@ -418,12 +514,13 @@ class Window:
         self.settings = load_settings()
         self.programs, self.ticked, self.names = [], set(), {}
         self.in_steam, self.busy, self.closing = set(), False, False
+        self.scanned = ""       # folder the listed programs came from
         self.events = queue.Queue()
 
         self.root = root = tk.Tk()
         root.title(f"{APP} {VERSION}")
         scale = root.winfo_fpixels("1i") / 96
-        root.geometry(f"{int(900 * scale)}x{int(560 * scale)}")
+        root.geometry(f"{int(980 * scale)}x{int(560 * scale)}")
         root.minsize(int(640 * scale), int(360 * scale))
         style = ttk.Style(root)
         style.configure("Treeview", rowheight=int(26 * scale))
@@ -445,6 +542,10 @@ class Window:
         self.show_all = tk.BooleanVar(value=False)
         ttk.Checkbutton(options, text="Show every program found", variable=self.show_all,
                         command=self.fill).pack(side="left")
+        self.collect = tk.BooleanVar(value=self.settings.get("collection", True) is not False)
+        ttk.Checkbutton(options, text=f'Put added games in a "{COLLECTION_NAME}" collection',
+                        variable=self.collect, command=self.save_collect).pack(
+                            side="left", padx=(pad * 2, 0))
         ttk.Button(options, text="Tick none", command=lambda: self.tick_all(False)).pack(side="right")
         ttk.Button(options, text="Tick all", command=lambda: self.tick_all(True)).pack(
             side="right", padx=pad // 2)
@@ -592,6 +693,7 @@ class Window:
                 self.status.set(f"The scan failed: {error}")
                 return
             self.programs, self.in_steam = result
+            self.scanned = folder
             self.names = {p.exe: self.names.get(p.exe, p.name) for p in self.programs}
             skipped = set(self.settings.get("skipped", []))
             self.ticked = {p.exe for p in self.programs if p.best
@@ -600,6 +702,13 @@ class Window:
 
         self.scanning = True
         self.run(lambda: (scan(folder, lambda: self.closing, progress), existing_exes(path)), done)
+
+    def save_collect(self):
+        self.settings["collection"] = self.collect.get()
+        try:
+            save_settings(self.settings)
+        except OSError:
+            pass
 
     def refresh_steam(self):
         if self.busy:
@@ -619,7 +728,7 @@ class Window:
         added = norm(program.exe) in self.in_steam
         tick = "" if added else ("☑" if program.exe in self.ticked else "☐")
         state = "Already in Steam" if added else ("Helper program" if program.helper else "")
-        shown = os.path.relpath(program.exe, self.folder.get())
+        shown = os.path.relpath(program.exe, self.scanned)
         return (tick, self.names[program.exe], shown, state), ("grey",) if state else ()
 
     def fill(self):
@@ -700,7 +809,7 @@ class Window:
                 text += "\n\nA game seems to be running in Steam. Save and close it first."
             if not message.askokcancel(APP, text + "\n\nClose Steam now?"):
                 return
-        steam, path = self.steam, self.path()
+        steam, path, collect = self.steam, self.path(), self.collect.get()
         self.status.set("Closing Steam and adding your games…" if running else "Adding your games…")
 
         def work():
@@ -710,7 +819,13 @@ class Window:
             try:
                 if steam_running():
                     raise RuntimeError("Steam opened again, so nothing was added. Try again.")
-                return add_shortcuts(path, games)
+                added, problem = add_shortcuts(path, games)[0], None
+                if collect:
+                    try:
+                        add_to_collection(path, [exe for _, exe in games])
+                    except Exception as error:
+                        problem = error
+                return added, problem
             finally:
                 if running:
                     os.startfile(steam / "steam.exe")
@@ -733,6 +848,9 @@ class Window:
             self.ticked = set()
             self.refresh_steam_after_add()
             self.status.set(f"Added {result[0]} game(s) to Steam.")
+            if result[1]:
+                message.showwarning(APP, "Your games were added to Steam, but not to the "
+                                         f'"{COLLECTION_NAME}" collection.\n\n{result[1]}')
 
         self.run(work, done)
 

@@ -28,11 +28,13 @@ To uninstall, delete the file and the folder `%APPDATA%\SteamGameAdder`. Games y
 
 1. Choose your games folder. The app remembers it and scans it again each time you open it.
 2. Check the ticked programs. The app picks the likeliest one for each game and hides uninstallers, redistributables and crash handlers. "Show every program found" shows them all. Double-click a name to change it.
-3. Click **Add to Steam**.
+3. Click **Add to Steam**. The games also go into a library collection called "Non-Steam", unless you untick that.
 
 ## What it does to Steam
 
 Steam overwrites its list of non-Steam games when it closes. The app therefore asks first, closes Steam normally, adds your games and opens Steam again. Games already in the list stay as they are, and a backup named `shortcuts.vdf.before-adder-<time>` is saved next to the list before each change.
+
+Steam's collections file gets the same care: only the "Non-Steam" collection is changed, and a backup is saved first. Collections sync with your Steam account, so it can also show up on your other computers. The first time, games that were already in Steam as non-Steam games are put in it too.
 
 ## Updates
 
