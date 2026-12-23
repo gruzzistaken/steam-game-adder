@@ -5,6 +5,7 @@ Needs only Python 3.12+ on Windows. It goes online only to look for updates.
 import ctypes
 import difflib
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -352,7 +353,7 @@ def close_steam(steam, timeout=90):
 
 # -------------------------------------------------------------------- scanning
 
-SKIP_DIRS = {"$recycle.bin", "system volume information", "windows", "steamapps",
+SKIP_DIRS = {"$recycle.bin", "system volume information", "steamapps",
              "node_modules", "__pycache__", ".git"}
 HELPER_DIRS = re.compile(
     r"^(_*common_?redist|_*redist(ributables?)?|_*installers?|_*support|directx|"
@@ -374,6 +375,10 @@ GENERIC = {"bin", "bin32", "bin64", "binaries", "win", "win32", "win64", "x64", 
            "windows", "windowsnoeditor", "release", "build", "game", "app", "system",
            "retail", "exe", "client", "data"}
 NOT_GAME_FILES = {"desktop.ini", "thumbs.db", ".ds_store"}
+# Files that can also lie around in a folder that only sorts games.
+LOOSE_FILES = (".txt", ".nfo", ".md", ".pdf", ".rtf", ".doc", ".docx", ".html", ".htm",
+               ".url", ".lnk", ".torrent", ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".ico",
+               ".zip", ".rar", ".7z")
 
 
 @dataclass
@@ -400,18 +405,49 @@ def nice_name(text):
     return re.sub(r"\s+", " ", name).strip(" -_") or text
 
 
+def is_windows(folder):
+    """True for Windows itself, but not for a game's own "Windows" folder."""
+    return (norm(folder) == norm(os.environ.get("SystemRoot", r"C:\Windows"))
+            or (os.path.basename(folder).lower() == "windows"
+                and os.path.isdir(os.path.join(folder, "System32"))))
+
+
+def sorting_folders(root, raw, only_loose):
+    """Folders that hold several games and, besides those, only loose files."""
+    inside = {}     # folder: {folder in it: names of the programs below that}
+    for exe in raw:
+        parts = os.path.relpath(exe, root).split(os.sep)
+        stem = Path(parts.pop()).stem.lower()
+        if HELPER_EXES.search(stem) or any(HELPER_DIRS.match(p) for p in parts):
+            continue
+        for n in range(1, len(parts)):
+            folder = os.path.join(root, *parts[:n])
+            if (folder in only_loose and parts[n].lower() not in GENERIC
+                    and not SIDE_WORDS.search(parts[n])):
+                inside.setdefault(folder, {}).setdefault(parts[n], set()).add(stem)
+    # Folders that share a program are editions of one game, like "x86" and "x64".
+    return {folder for folder, found in inside.items()
+            if any(a.isdisjoint(b) for a, b in itertools.combinations(found.values(), 2))}
+
+
 def scan(root, stop=lambda: False, progress=lambda folder: None):
     """Find every .exe below root and pick the likeliest one for each game."""
     root = os.path.abspath(root)
-    has_files, raw = {}, []
+    has_files, only_loose, raw = {}, set(), []
     for folder, dirs, files in os.walk(root):
         if stop():
             return []
         progress(folder)
-        dirs[:] = [d for d in dirs if d.lower() not in SKIP_DIRS]
-        has_files[folder] = any(f.lower() not in NOT_GAME_FILES for f in files)
+        dirs[:] = [d for d in dirs if d.lower() not in SKIP_DIRS
+                   and not is_windows(os.path.join(folder, d))]
+        own = [f.lower() for f in files if f.lower() not in NOT_GAME_FILES]
+        has_files[folder] = bool(own)
+        if own and all(f.endswith(LOOSE_FILES) for f in own):
+            only_loose.add(folder)
         raw += [os.path.join(folder, f) for f in files if f.lower().endswith(".exe")]
 
+    for folder in sorting_folders(root, raw, only_loose):
+        has_files[folder] = False
     groups = {}
     for exe in raw:
         folder, stem = os.path.dirname(exe), Path(exe).stem
@@ -674,7 +710,7 @@ class Window:
     def start_scan(self):
         if self.busy or not self.folder.get() or not self.accounts:
             return
-        folder, path = self.folder.get(), self.path()
+        folder = self.folder.get()
         if not os.path.isdir(folder):
             self.status.set(f"{folder} isn't there. Choose another folder.")
             return
@@ -687,12 +723,17 @@ class Window:
 
         def done(result, error):
             self.scanning = False
+            if not error:
+                try:        # read now: the account can be switched during a scan
+                    self.in_steam = existing_exes(self.path())
+                except (OSError, VdfError) as problem:
+                    error = problem
             if error:
                 self.programs = []
                 self.fill()
                 self.status.set(f"The scan failed: {error}")
                 return
-            self.programs, self.in_steam = result
+            self.programs = result
             self.scanned = folder
             self.names = {p.exe: self.names.get(p.exe, p.name) for p in self.programs}
             skipped = set(self.settings.get("skipped", []))
@@ -701,7 +742,7 @@ class Window:
             self.fill()
 
         self.scanning = True
-        self.run(lambda: (scan(folder, lambda: self.closing, progress), existing_exes(path)), done)
+        self.run(lambda: scan(folder, lambda: self.closing, progress), done)
 
     def save_collect(self):
         self.settings["collection"] = self.collect.get()
