@@ -2,14 +2,33 @@
 
 A small Windows app that scans a folder, and every folder inside it, for games and adds the ones you tick to Steam as non-Steam games.
 
+![The app's window with a list of made-up games](docs/app.png)
+
+[Website](https://gruzzistaken.github.io/steam-game-adder/) · [Download](https://github.com/gruzzistaken/steam-game-adder/releases/latest/download/SteamGameAdder.pyw)
+
+## Install
+
+You need Windows 10 or 11, and Steam with your account signed in at least once.
+
+1. Install Python, which the app runs on. Skip this if you already have Python 3.12 or newer. In PowerShell, run:
+
+   ```powershell
+   winget install Python.Python.3.13
+   ```
+
+2. Download [`SteamGameAdder.pyw`](https://github.com/gruzzistaken/steam-game-adder/releases/latest/download/SteamGameAdder.pyw). If your browser asks whether to keep it, choose Keep.
+3. Move it to a folder where it can stay, such as a new folder in Documents. It updates itself there.
+4. Double-click it. If Windows asks which app to use, pick Python.
+
+For a desktop shortcut, right-click the file and choose Show more options (on Windows 11) > Send to > Desktop (create shortcut).
+
+To uninstall, delete the file and the folder `%APPDATA%\SteamGameAdder`. Games you added stay in Steam.
+
 ## Use it
 
-1. Install [Python](https://www.python.org/downloads/) 3.12 or newer.
-2. Download `SteamGameAdder.pyw` from the [latest release](https://github.com/gruzzistaken/steam-game-adder/releases/latest) and open it.
-3. Choose your games folder. The app remembers it and scans it again each time you open it.
-4. Check the ticked programs, then click **Add to Steam**.
-
-The app picks the likeliest program for each game and hides uninstallers, redistributables and crash handlers. "Show every program found" shows them all. Double-click a name to change it.
+1. Choose your games folder. The app remembers it and scans it again each time you open it.
+2. Check the ticked programs. The app picks the likeliest one for each game and hides uninstallers, redistributables and crash handlers. "Show every program found" shows them all. Double-click a name to change it.
+3. Click **Add to Steam**.
 
 ## What it does to Steam
 

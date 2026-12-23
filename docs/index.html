@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Steam Game Adder</title>
+<meta name="description" content="A small Windows app that finds the games in a folder and adds the ones you tick to Steam as non-Steam games.">
+<link rel="icon" href="favicon.ico">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Steam Game Adder">
+<meta property="og:description" content="Finds the games in a folder and adds the ones you tick to Steam as non-Steam games.">
+<meta property="og:url" content="https://gruzzistaken.github.io/steam-game-adder/">
+<meta property="og:image" content="https://gruzzistaken.github.io/steam-game-adder/app.png">
+<meta name="theme-color" content="#1B5E94">
+<style>
+:root{color-scheme:light dark;--bg:#F4F6F8;--ink:#15212C;--soft:#506070;--line:#D0D8DF;--blue:#1B5E94;--on-blue:#fff;--code:#E3E9EE}
+@media (prefers-color-scheme:dark){:root{--bg:#111A22;--ink:#E7EDF2;--soft:#9FB0BF;--line:#2A3945;--blue:#7CBCEB;--on-blue:#0C1A25;--code:#1E2B36}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.6 "Segoe UI",system-ui,sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding:0 20px}
+a{color:var(--blue)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px;border-radius:4px}
+header.wrap{padding-top:64px;padding-bottom:48px}
+h1{font-size:clamp(2.2rem,6vw,3.2rem);line-height:1.1;letter-spacing:-.02em;margin:0 0 16px}
+.lead{font-size:1.2rem;color:var(--soft);max-width:36em;margin:0 0 28px}
+.actions{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;margin-bottom:40px}
+.btn{background:var(--blue);color:var(--on-blue);font-weight:600;text-decoration:none;padding:12px 22px;border-radius:6px}
+.btn:hover{filter:brightness(1.1)}
+figure{margin:0}
+img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:8px}
+figcaption{color:var(--soft);font-size:.92rem;margin-top:10px}
+section{border-top:1px solid var(--line);padding:44px 0}
+h2{font-size:1.7rem;letter-spacing:-.01em;line-height:1.2;margin:0 0 20px}
+h3{font-size:1.1rem;margin:28px 0 4px}
+p{max-width:40em;margin:0 0 12px}
+ol{margin:20px 0 0;padding-left:1.4em}
+li{padding-left:.4em;margin-bottom:18px;max-width:40em}
+li::marker{font-weight:700;color:var(--blue)}
+code{background:var(--code);border-radius:4px;padding:2px 6px;font:.9em Consolas,ui-monospace,monospace;overflow-wrap:anywhere}
+pre{background:var(--code);border-radius:6px;padding:12px;margin:8px 0;overflow-x:auto}
+pre code{background:none;padding:0}
+footer{border-top:1px solid var(--line);padding:28px 0 48px;color:var(--soft)}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <h1>Steam Game Adder</h1>
+  <p class="lead">Point it at your games folder. It finds the games inside, and adds the ones you tick to Steam as non-Steam games.</p>
+  <div class="actions">
+    <a class="btn" href="https://github.com/gruzzistaken/steam-game-adder/releases/latest/download/SteamGameAdder.pyw">Download for Windows</a>
+    <a href="#install">How to install</a>
+    <a href="https://github.com/gruzzistaken/steam-game-adder">Source on GitHub</a>
+  </div>
+  <figure>
+    <img src="app.png" width="900" height="431" alt="The app's window: a list of games with tick boxes, their names in Steam and their programs. One game is marked Already in Steam.">
+    <figcaption>The app with made-up games. One is already in Steam, so it can't be added twice.</figcaption>
+  </figure>
+</header>
+<main>
+<section id="install"><div class="wrap">
+  <h2>Install</h2>
+  <p>You need Windows 10 or 11, and Steam with your account signed in at least once.</p>
+  <ol>
+    <li><strong>Install Python</strong>, which the app runs on. Open the Start menu, type <code>PowerShell</code>, open it and run:
+      <pre><code>winget install Python.Python.3.13</code></pre>
+      Skip this if you already have Python 3.12 or newer.</li>
+    <li><strong><a href="https://github.com/gruzzistaken/steam-game-adder/releases/latest/download/SteamGameAdder.pyw">Download the app</a>.</strong> It's a single file. If your browser asks whether to keep it, choose Keep.</li>
+    <li><strong>Move it to a folder where it can stay</strong>, such as a new folder in Documents. It updates itself there.</li>
+    <li><strong>Double-click <code>SteamGameAdder.pyw</code></strong> to open it. If Windows asks which app to use, pick Python.</li>
+  </ol>
+  <h3>Desktop shortcut</h3>
+  <p>Right-click the file, choose Show more options (on Windows 11), then Send to, then Desktop (create shortcut).</p>
+  <h3>Uninstall</h3>
+  <p>Delete the file and the folder <code>%APPDATA%\SteamGameAdder</code>. Games you added stay in Steam.</p>
+</div></section>
+<section><div class="wrap">
+  <h2>Add your games</h2>
+  <ol>
+    <li><strong>Choose your games folder.</strong> The app looks through every folder inside it, and scans it again each time you open the app.</li>
+    <li><strong>Check the list.</strong> The likeliest program for each game is ticked. Uninstallers and other helper programs are hidden until you tick "Show every program found". Double-click a name to change it.</li>
+    <li><strong>Click Add to Steam.</strong> The app asks before it closes Steam, and opens it again when your games are added.</li>
+  </ol>
+</div></section>
+<section><div class="wrap">
+  <h2>Good to know</h2>
+  <h3>Your Steam list</h3>
+  <p>Steam has to close because it overwrites its list of non-Steam games when it exits. Games already in the list stay as they are, and the app saves a backup of the list before each change.</p>
+  <h3>Updates</h3>
+  <p>When it opens, the app checks GitHub for a new version and installs it by itself. That is the only time it goes online, and it sends nothing about your games.</p>
+</div></section>
+</main>
+<footer><div class="wrap">Not affiliated with Valve or Steam. <a href="https://github.com/gruzzistaken/steam-game-adder/issues">Report a problem</a></div></footer>
+</body>
+</html>
