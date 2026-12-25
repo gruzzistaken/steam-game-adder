@@ -736,13 +736,16 @@ class Window:
             self.programs = result
             self.scanned = folder
             self.names = {p.exe: self.names.get(p.exe, p.name) for p in self.programs}
-            skipped = set(self.settings.get("skipped", []))
-            self.ticked = {p.exe for p in self.programs if p.best
-                           and norm(p.exe) not in self.in_steam and norm(p.exe) not in skipped}
+            self.ticked = self.default_ticks()
             self.fill()
 
         self.scanning = True
         self.run(lambda: scan(folder, lambda: self.closing, progress), done)
+
+    def default_ticks(self):
+        skipped = set(self.settings.get("skipped", []))
+        return {p.exe for p in self.programs if p.best
+                and norm(p.exe) not in self.in_steam and norm(p.exe) not in skipped}
 
     def save_collect(self):
         self.settings["collection"] = self.collect.get()
@@ -754,12 +757,15 @@ class Window:
     def refresh_steam(self):
         if self.busy:
             return
+        before = self.in_steam
         try:
             self.in_steam = existing_exes(self.path())
         except (OSError, VdfError) as error:
             self.dialogs["message"].showerror(APP, f"Couldn't read Steam's list: {error}")
             return
+        # Keep the user's own ticks; games only the other account had start as after a scan.
         self.ticked = {e for e in self.ticked if norm(e) not in self.in_steam}
+        self.ticked |= {e for e in self.default_ticks() if norm(e) in before}
         self.fill()
 
     def visible(self):
