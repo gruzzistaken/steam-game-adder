@@ -25,7 +25,7 @@ from datetime import datetime
 from pathlib import Path
 
 APP = "Steam Game Adder"
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 UPDATE_REPO = "gruzzistaken/steam-game-adder"    # GitHub "owner/name"; empty turns updates off
 UPDATE_FILE = "SteamGameAdder.pyw"
 GITHUB_API = "https://api.github.com"
